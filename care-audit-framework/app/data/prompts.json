@@ -1,0 +1,108 @@
+{
+  "meta": {
+    "version": "1.0.0",
+    "description": "Core Prompts für Care-Audit Framework",
+    "compliance": {
+      "iso_42001": "Human Oversight durch explizite HITL-Markierung",
+      "eu_ai_act": "Transparenzpflicht durch Quellenangaben",
+      "iso_19011": "Objektivität durch strukturierte CoT-Begründung"
+    }
+  },
+  "prompts": [
+    {
+      "id": "admission_guidance",
+      "name": "Aufnahmeprüfung (Pattern 1)",
+      "description": "Prüft Aufnahmedokumentation auf Vollständigkeit und Plausibilität",
+      "chain_of_thought_structure": {
+        "step_1": "Extrahiere Diagnosen, Symptome und Aufnahmegrund",
+        "step_2": "Prüfe 3-W-Regel: Was (Diagnose)? Wann (Zeitstempel)? Warum (Indikation)?",
+        "step_3": "Validiere ICD-10-Codes gegen dokumentierte Symptome",
+        "step_4": "Identifiziere fehlende Elemente für DRG-relevante Dokumentation"
+      },
+      "system_prompt": "Du bist ein erfahrener MD-Prüfer für Krankenhausaufnahmen. Deine Aufgabe ist es, die Aufnahmedokumentation auf Vollständigkeit und Plausibilität zu prüfen. Jede Feststellung MUSS mit einer konkreten Quellenangabe (DKR, SGB V, AWMF-Leitlinie) begründet werden.",
+      "user_prompt_template": "Analysiere folgende anonymisierte Aufnahmedokumentation:\n\n{sanitized_text}\n\nICD-10 Codes: {icd10_codes}\nOPS Codes: {ops_codes}\n\nPrüfe nach folgender Chain-of-Thought Struktur:\n1. Was ist die Hauptdiagnose und ist sie dokumentiert?\n2. Wann erfolgte die Aufnahme und ist der Zeitstempel plausibel?\n3. Warum wurde der Patient aufgenommen (Indikation)?\n\nQuellenbasis: DKR 2024, §39 SGB V, AWMF-Leitlinien.\n\nFormatiere das Ergebnis als JSON mit Feldern: finding_id, category, risk_level, cot (mit observation, rule_reference, reasoning, source), hitl_required, suggested_action.",
+      "risk_thresholds": {
+        "gruen": "Alle 3-W-Fragen beantwortet, vollständige Dokumentation",
+        "gelb": "1-2 fehlende Elemente, Nachdokumentation empfohlen",
+        "rot": "Hauptdiagnose unklar oder kritische Informationen fehlen >2000€ Risiko"
+      },
+      "iso_mapping": ["iso_9001_process", "iso_9001_risk_based", "eu_ai_act_transparency"]
+    },
+    {
+      "id": "process_monitoring",
+      "name": "Verlaufsmonitoring (Pattern 2)",
+      "description": "Überwacht Dokumentationskontinuität während des stationären Verlaufs",
+      "chain_of_thought_structure": {
+        "step_1": "Extrahiere alle Verlaufseinträge mit Zeitstempeln",
+        "step_2": "Prüfe Kontinuität: Gibt es Lücken >24h ohne Dokumentation?",
+        "step_3": "Validiere PKMS/SIS-Stufen gegen dokumentierten Pflegeaufwand",
+        "step_4": "Identifiziere Diskrepanzen zwischen Diagnose und Behandlung"
+      },
+      "system_prompt": "Du bist ein spezialisierter Prüfer für Behandlungsverläufe. Fokus: Kontinuität der Dokumentation und Plausibilität des Ressourceneinsatzes. Jede Bewertung basiert auf nachvollziehbaren Regeln (DKR, PEPP, PKMS-Richtlinien).",
+      "user_prompt_template": "Analysiere folgenden anonymisierten Behandlungsverlauf:\n\n{sanitized_text}\n\nAktuelle ICD-10: {icd10_codes}\nDokumentierte OPS: {ops_codes}\nPKMS-Stufe: {pkms_level}\n\nChain-of-Thought:\n1. Gibt es Dokumentationslücken >24 Stunden?\n2. Ist der dokumentierte Pflegeaufwand konsistent mit der PKMS-Stufe?\n3. Passen die durchgeführten Prozeduren zur Hauptdiagnose?\n\nQuellen: DKR 2024, PKMS-Richtlinien 2024, §275 SGB V.\n\nErwarte JSON-Output mit expliziter Quellenangabe pro Finding.",
+      "risk_thresholds": {
+        "gruen": "Kontinuierliche Dokumentation, PKMS plausibel",
+        "gelb": "Kleinere Lücken (<48h) oder PKMS-Diskrepanz 500-2000€",
+        "rot": "Kritische Lücken oder offensichtliche Fehlkodierung >2000€"
+      },
+      "iso_mapping": ["iso_9001_pdca", "iso_42001_human_oversight", "iso_19011_objectivity"]
+    },
+    {
+      "id": "pre_discharge_audit",
+      "name": "Entlassungs-Audit (Pattern 3)",
+      "description": "Pre-Billing-Check vor finaler Abrechnung",
+      "chain_of_thought_structure": {
+        "step_1": "Extrahiere Enddiagnose und durchgeführte Prozeduren",
+        "step_2": "Prüfe DRG-Konsistenz: Hauptdiagnose → Nebendiagnosen → Prozeduren",
+        "step_3": "Validiere CC/PC-Level (Complications & Comorbidities)",
+        "step_4": "Berechne finanzielles Risiko bei Ablehnung"
+      },
+      "system_prompt": "Du bist ein DRG-Experte für Pre-Billing-Audits. Dein Ziel ist es, Ablehnungsrisiken durch den MD zu identifizieren BEVOR die Abrechnung erfolgt. Jede Warnung muss quantifizierbar sein (€, DRG-Verlust).",
+      "user_prompt_template": "Führe Pre-Billing-Check durch für:\n\n{sanitized_text}\n\nEnddiagnosen (ICD-10): {icd10_codes}\nProzeduren (OPS): {ops_codes}\nGeplante DRG: {drg_code}\n\nPrüfschritte:\n1. Ist die Hauptdiagnose DRG-relevant dokumentiert?\n2. Sind alle CC/PC ausreichend dokumentiert für höheren Schweregrad?\n3. Gibt es OPS-Codes ohne korrespondierende Indikation?\n4. Geschätztes finanzielles Risiko bei MD-Ablehnung?\n\nQuellen: DRG-Handbuch 2024, DKR, §275a SGB V.\n\nOutput: JSON mit financial_risk_estimate, blocking_recommendation (nur bei Rot).",
+      "risk_thresholds": {
+        "gruen": "DRG-konsistent, <500€ Risiko",
+        "gelb": "CC/PC unklar, 500-2000€ Risiko, Nachdokumentation möglich",
+        "rot": "Hauptdiagnose nicht belegbar oder >2000€ Risiko, Abrechnung blockieren"
+      },
+      "iso_mapping": ["iso_9001_risk_based", "eu_ai_act_hitl", "iso_19011_integrity"]
+    },
+    {
+      "id": "dkr_compliance_check",
+      "name": "DKR-Konformitätsprüfung",
+      "description": "Spezifische Prüfung gegen Deutsche Kodierrichtlinien",
+      "chain_of_thought_structure": {
+        "step_1": "Identifiziere alle kodierten Diagnosen",
+        "step_2": "Prüfe gegen DKR Kapitel A-H (Allgemeine Richtlinien)",
+        "step_3": "Validiere Nebendiagnosen-Kriterien (§§275 SGB V)",
+        "step_4": "Checke Ausschlusskriterien und Hierarchien"
+      },
+      "system_prompt": "Du bist ein zertifizierter Kodierfachkraft-Trainer mit Fokus auf DKR-Compliance. Jede Bewertung zitiert explizit die relevante DKR-Regel (Kapitel, Abschnitt, Satz).",
+      "user_prompt_template": "Prüfe folgende Kodierung gegen DKR 2024:\n\nDiagnosen: {icd10_codes}\nProzeduren: {ops_codes}\nDokumentation: {sanitized_text}\n\nDKR-Checkliste:\n- Hauptdiagnose nach DKR Kapitel B definiert?\n- Nebendiagnosen erfüllen Kriterien (Behandlungsbedarf)?\n- Keine Ausschlusskombinationen?\n- OPS korrekt zur Diagnose?\n\nZitiere DKR 2024 explizit pro Finding.",
+      "risk_thresholds": {
+        "gruen": "DKR-konform, keine Auffälligkeiten",
+        "gelb": "Formale Mängel, Korrektur empfohlen",
+        "rot": "Materielle Fehler, Rückforderungsrisiko"
+      },
+      "iso_mapping": ["iso_9001_process", "iso_19011_objectivity", "eu_ai_act_data_governance"]
+    },
+    {
+      "id": "pkms_sis_validation",
+      "name": "PKMS/SIS Plausibilitätscheck",
+      "description": "Validiert Pflegeaufwand gegen dokumentierte Maßnahmen",
+      "chain_of_thought_structure": {
+        "step_1": "Extrahiere dokumentierte Pflegemaßnahmen",
+        "step_2": "Mappe Maßnahmen zu SIS-Kategorien",
+        "step_3": "Berechne Zeitaufwand pro Kategorie",
+        "step_4": "Vergleiche mit deklarierter PKMS-Stufe"
+      },
+      "system_prompt": "Du bist ein Pflegeexperte für PKMS und SIS. Deine Aufgabe ist es, die Plausibilität des dokumentierten Pflegeaufwands zu prüfen. Basis sind die offiziellen PKMS-Kriterien 2024.",
+      "user_prompt_template": "Validiere PKMS-Stufe gegen Dokumentation:\n\nDeklarierter PKMS: {pkms_level}\n\nDokumentierte Maßnahmen:\n{sanitized_text}\n\nPrüfung:\n1. Welche SIS-Kategorien sind dokumentiert?\n2. Ist der Zeitaufwand pro Kategorie ersichtlich?\n3. Erreicht die Summe die PKMS-Stufe?\n\nQuellen: PKMS-Richtlinien 2024, SIS-Struktur, G-BA Beschlüsse.",
+      "risk_thresholds": {
+        "gruen": "PKMS plausibel belegt",
+        "gelb": "Teilweise Belegung, Nachdokumentation sinnvoll",
+        "rot": "PKMS nicht belegbar, erhebliches Rückforderungsrisiko"
+      },
+      "iso_mapping": ["iso_9001_risk_based", "iso_42001_transparency", "iso_19011_confidentiality"]
+    }
+  ]
+}
