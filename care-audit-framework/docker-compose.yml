@@ -1,0 +1,39 @@
+version: '3.8'
+
+services:
+  care-audit-api:
+    build: .
+    container_name: care-audit-backend
+    ports:
+      - "8000:8000"
+    environment:
+      - ENVIRONMENT=local
+      - DATABASE_URL=sqlite:///./data/audit_trail.db
+      - LOG_LEVEL=INFO
+      # DSGVO: Keine Cloud-Endpoints, alle Daten lokal
+      - DATA_STORAGE_PATH=/app/data
+      # ISO 42001: AI-System Konfiguration dokumentiert
+      - AI_MODEL_ENDPOINT=http://localhost:11434  # Optional: Lokales LLM (Ollama)
+      - HITL_REQUIRED=true  # Human-in-the-Loop erzwingen
+    volumes:
+      # Persistente Speicherung nur von Audit-Trails (keine Patientendaten!)
+      - ./data:/app/data
+      # Prompt-Templates lokal verwaltet
+      - ./app/data/prompts.json:/app/app/data/prompts.json:ro
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import httpx; httpx.get('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    # ISO 42001: Resource Limits für AI-Workloads
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+          cpus: '2.0'
+
+# Hinweis: Keine externen Datenbank-Services. SQLite für Audit-Trails reicht aus.
+# Alle Patientendaten werden anonymisiert BEFORE Speicherung (Sanitization Layer).
+# Für Produktion: Docker Swarm / Kubernetes mit lokalen Persistent Volumes.
